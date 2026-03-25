@@ -1,13 +1,15 @@
+[中文版](./README_zh.md) | English
+
 # Fword
 
 **AI-powered bidirectional Word ↔ LaTeX converter — because Word should die.**
 
-Word 文档对 AI 极不友好。Fword 提供双向转换能力：
+Word documents are notoriously unfriendly to AI. Fword provides bidirectional conversion:
 
-- **Word → LaTeX**：Pandoc 初步转换 + Claude AI 智能修正，输出干净可编译的 LaTeX
-- **LaTeX → Word**：编辑完成后转回 Word，自动恢复原始文档的样式和格式
+- **Word → LaTeX**: Pandoc initial conversion + Claude AI refinement → clean, compilable LaTeX
+- **LaTeX → Word**: After editing, convert back to Word with original styles preserved
 
-在 LaTeX 环境中用 AI 高效编辑，交付时无缝转回 Word。
+Edit efficiently in LaTeX with AI, deliver seamlessly in Word.
 
 ## Installation
 
