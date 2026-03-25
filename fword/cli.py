@@ -6,7 +6,7 @@ from rich.panel import Panel
 
 from . import __version__
 from .config import ConvertConfig
-from .converter import convert, convert_raw
+from .converter import convert, convert_back, convert_raw
 
 console = Console()
 
@@ -14,10 +14,11 @@ console = Console()
 @click.group()
 @click.version_option(__version__, prog_name="fword")
 def main():
-    """Fword — AI-powered Word to LaTeX converter.
+    """Fword — AI-powered bidirectional Word <-> LaTeX converter.
 
     Because Word should die. Convert your .docx files to clean,
-    compilable LaTeX with AI-powered refinement.
+    compilable LaTeX with AI-powered refinement — and convert back
+    when you need to deliver in Word format.
     """
     pass
 
@@ -51,6 +52,9 @@ def main():
 def convert_cmd(input_file, output, model, api_key, raw, keep_intermediate, document_class):
     """Convert a Word document to LaTeX.
 
+    A .fword/ workspace is created to store the original document as a
+    style reference for back-conversion.
+
     Examples:
 
         fword convert paper.docx
@@ -61,8 +65,8 @@ def convert_cmd(input_file, output, model, api_key, raw, keep_intermediate, docu
     """
     console.print(
         Panel(
-            f"[bold]Fword v{__version__}[/bold] — Word to LaTeX converter",
-            subtitle="github.com/your-username/fword",
+            f"[bold]Fword v{__version__}[/bold] — Word ↔ LaTeX converter",
+            subtitle="github.com/Jinzhengxu/Fword",
         )
     )
 
@@ -78,10 +82,7 @@ def convert_cmd(input_file, output, model, api_key, raw, keep_intermediate, docu
             convert_raw(input_file, output, config)
         else:
             convert(input_file, output, config)
-    except FileNotFoundError as e:
-        console.print(f"[bold red]Error:[/] {e}")
-        raise SystemExit(1)
-    except ValueError as e:
+    except (FileNotFoundError, ValueError) as e:
         console.print(f"[bold red]Error:[/] {e}")
         raise SystemExit(1)
     except Exception as e:
@@ -89,13 +90,45 @@ def convert_cmd(input_file, output, model, api_key, raw, keep_intermediate, docu
         raise SystemExit(1)
 
 
-# Allow `fword convert` and also just `fword <file>` as shortcut
-@main.command(hidden=True)
+@main.command()
 @click.argument("input_file", type=click.Path(exists=True))
-@click.pass_context
-def default(ctx, input_file):
-    """Shortcut: fword <file> is the same as fword convert <file>."""
-    ctx.invoke(convert_cmd, input_file=input_file)
+@click.option("-o", "--output", type=click.Path(), default=None, help="Output .docx file path.")
+@click.option(
+    "--reference-doc",
+    type=click.Path(exists=True),
+    default=None,
+    help="Reference .docx for styles (overrides workspace).",
+)
+def back(input_file, output, reference_doc):
+    """Convert LaTeX back to Word, recovering original styles.
+
+    If a .fword/ workspace exists (from a previous `fword convert`),
+    the original document is used as a style template automatically.
+
+    Examples:
+
+        fword back paper.tex
+
+        fword back paper.tex -o final.docx
+
+        fword back paper.tex --reference-doc template.docx
+    """
+    console.print(
+        Panel(
+            f"[bold]Fword v{__version__}[/bold] — LaTeX → Word",
+            subtitle="github.com/Jinzhengxu/Fword",
+        )
+    )
+
+    try:
+        convert_back(input_file, output, reference_doc=reference_doc)
+    except (FileNotFoundError, ValueError) as e:
+        console.print(f"[bold red]Error:[/] {e}")
+        raise SystemExit(1)
+    except Exception as e:
+        console.print(f"[bold red]Error:[/] {e}")
+        raise SystemExit(1)
 
 
 main.add_command(convert_cmd, name="convert")
+main.add_command(back, name="back")

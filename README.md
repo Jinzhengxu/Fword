@@ -1,11 +1,13 @@
 # Fword
 
-**AI-powered Word to LaTeX converter — because Word should die.**
+**AI-powered bidirectional Word ↔ LaTeX converter — because Word should die.**
 
-Word 文档对 AI 极不友好。Fword 通过两阶段管道将 `.docx` 转换为干净、可编译的 LaTeX：
+Word 文档对 AI 极不友好。Fword 提供双向转换能力：
 
-1. **Pandoc** 做初步转换（覆盖 ~90%）
-2. **Claude AI** 智能修正公式、表格、结构等问题
+- **Word → LaTeX**：Pandoc 初步转换 + Claude AI 智能修正，输出干净可编译的 LaTeX
+- **LaTeX → Word**：编辑完成后转回 Word，自动恢复原始文档的样式和格式
+
+在 LaTeX 环境中用 AI 高效编辑，交付时无缝转回 Word。
 
 ## Installation
 
@@ -21,7 +23,7 @@ Prerequisites: [Pandoc](https://pandoc.org/installing.html) must be installed on
 
 ## Usage
 
-### CLI
+### Word → LaTeX
 
 ```bash
 # AI-powered conversion (requires Anthropic API key)
@@ -38,6 +40,19 @@ fword convert paper.docx --raw
 fword convert paper.docx --keep-intermediate
 ```
 
+### LaTeX → Word (back-conversion)
+
+```bash
+# Convert back to Word (auto-detects original styles from .fword/ workspace)
+fword back paper.tex
+
+# Specify output path
+fword back paper.tex -o final.docx
+
+# Use a custom Word template for styles
+fword back paper.tex --reference-doc company_template.docx
+```
+
 ### Web UI
 
 ```bash
@@ -45,30 +60,50 @@ pip install streamlit
 streamlit run web/app.py
 ```
 
-Upload a `.docx` file in the browser, configure settings in the sidebar, and download the converted `.tex` file.
-
 ### Python API
 
 ```python
-from fword.converter import convert
+from fword.converter import convert, convert_back
 from fword.config import ConvertConfig
 
+# Word → LaTeX
 config = ConvertConfig(ai_api_key="your-key")
 latex = convert("paper.docx", "paper.tex", config)
+
+# Edit the LaTeX with AI or manually...
+
+# LaTeX → Word
+convert_back("paper.tex", "paper.docx")
 ```
 
 ## How It Works
 
 ```
-.docx → [Pandoc] → raw LaTeX → [Claude AI] → clean LaTeX
+Word → LaTeX (edit with AI) → Word (deliver)
+
+.docx ──→ [Pandoc] ──→ raw LaTeX ──→ [Claude AI] ──→ clean .tex
+                                                          │
+                                                     (AI editing)
+                                                          │
+.docx ←── [Pandoc + reference doc] ←──────────────── edited .tex
 ```
+
+### Round-trip workflow
+
+1. `fword convert` creates a `.fword/` workspace that stores the original `.docx` as a style reference
+2. You edit the LaTeX freely — by hand, with AI, or both
+3. `fword back` uses the workspace to recover the original styles, fonts, headers/footers, and page layout
+
+### Conversion stages
 
 - **Stage 1 (Pandoc):** Parses docx XML, extracts text/math/tables/images, produces raw LaTeX
 - **Stage 2 (AI Refiner):** Fixes broken equations, cleans up table formatting, corrects document structure, ensures compilability
 
-For large documents, the AI stage automatically chunks the input at section boundaries and processes each chunk independently.
+For large documents, the AI stage automatically chunks the input at section boundaries.
 
 ## Options
+
+### `fword convert`
 
 | Flag | Description |
 |------|-------------|
@@ -78,6 +113,13 @@ For large documents, the AI stage automatically chunks the input at section boun
 | `--raw` | Pandoc-only, skip AI refinement |
 | `--keep-intermediate` | Save raw Pandoc output as `.raw.tex` |
 | `--document-class` | LaTeX document class (default: `article`) |
+
+### `fword back`
+
+| Flag | Description |
+|------|-------------|
+| `-o, --output` | Output .docx file path |
+| `--reference-doc` | Reference .docx for styles (overrides workspace) |
 
 ## License
 
