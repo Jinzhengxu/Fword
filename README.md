@@ -6,10 +6,24 @@
 
 Word documents are notoriously unfriendly to AI. Fword provides bidirectional conversion:
 
-- **Word → LaTeX**: Pandoc initial conversion + Claude AI refinement → clean, compilable LaTeX
+- **Word → LaTeX**: Pandoc initial conversion + AI refinement → clean, compilable LaTeX
 - **LaTeX → Word**: After editing, convert back to Word with original styles preserved
 
 Edit efficiently in LaTeX with AI, deliver seamlessly in Word.
+
+## Supported AI Providers
+
+| Provider | Env Variable | Default Model |
+|----------|-------------|---------------|
+| Anthropic (Claude) | `ANTHROPIC_API_KEY` | `claude-sonnet-4-20250514` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4o` |
+| Qwen (Alibaba) | `DASHSCOPE_API_KEY` | `qwen-plus` |
+| Kimi (Moonshot) | `MOONSHOT_API_KEY` | `moonshot-v1-8k` |
+| MiniMax | `MINIMAX_API_KEY` | `MiniMax-Text-01` |
+| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-chat` |
+| Zhipu (GLM) | `ZHIPU_API_KEY` | `glm-4-plus` |
+
+Any OpenAI-compatible API can also be used via `--base-url`.
 
 ## Installation
 
@@ -28,18 +42,27 @@ Prerequisites: [Pandoc](https://pandoc.org/installing.html) must be installed on
 ### Word → LaTeX
 
 ```bash
-# AI-powered conversion (requires Anthropic API key)
+# Default provider (Anthropic Claude)
 export ANTHROPIC_API_KEY="your-key"
 fword convert paper.docx
 
-# Specify output path
-fword convert paper.docx -o output.tex
+# Use Qwen (Alibaba Bailian)
+export DASHSCOPE_API_KEY="your-key"
+fword convert paper.docx -p qwen
 
-# Pandoc-only conversion (no API key needed)
+# Use Kimi with a specific model
+export MOONSHOT_API_KEY="your-key"
+fword convert paper.docx -p kimi --model moonshot-v1-32k
+
+# Use DeepSeek
+export DEEPSEEK_API_KEY="your-key"
+fword convert paper.docx -p deepseek
+
+# Any OpenAI-compatible API
+fword convert paper.docx -p openai --base-url http://localhost:8080/v1 --api-key your-key
+
+# Pandoc-only conversion (no AI, no API key needed)
 fword convert paper.docx --raw
-
-# Keep intermediate Pandoc output for comparison
-fword convert paper.docx --keep-intermediate
 ```
 
 ### LaTeX → Word (back-conversion)
@@ -68,8 +91,8 @@ streamlit run web/app.py
 from fword.converter import convert, convert_back
 from fword.config import ConvertConfig
 
-# Word → LaTeX
-config = ConvertConfig(ai_api_key="your-key")
+# Word → LaTeX (with Qwen)
+config = ConvertConfig(ai_provider="qwen", ai_api_key="your-key")
 latex = convert("paper.docx", "paper.tex", config)
 
 # Edit the LaTeX with AI or manually...
@@ -83,11 +106,11 @@ convert_back("paper.tex", "paper.docx")
 ```
 Word → LaTeX (edit with AI) → Word (deliver)
 
-.docx ──→ [Pandoc] ──→ raw LaTeX ──→ [Claude AI] ──→ clean .tex
-                                                          │
-                                                     (AI editing)
-                                                          │
-.docx ←── [Pandoc + reference doc] ←──────────────── edited .tex
+.docx ──→ [Pandoc] ──→ raw LaTeX ──→ [AI] ──→ clean .tex
+                                                    │
+                                               (AI editing)
+                                                    │
+.docx ←── [Pandoc + reference doc] ←────────── edited .tex
 ```
 
 ### Round-trip workflow
@@ -110,8 +133,10 @@ For large documents, the AI stage automatically chunks the input at section boun
 | Flag | Description |
 |------|-------------|
 | `-o, --output` | Output .tex file path |
-| `--model` | AI model (default: `claude-sonnet-4-20250514`) |
-| `--api-key` | Anthropic API key (or set `ANTHROPIC_API_KEY`) |
+| `-p, --provider` | AI provider: anthropic, openai, qwen, kimi, minimax, deepseek, zhipu |
+| `--model` | AI model (default: provider's default) |
+| `--api-key` | API key (or set provider's env var) |
+| `--base-url` | Custom API base URL (for any OpenAI-compatible API) |
 | `--raw` | Pandoc-only, skip AI refinement |
 | `--keep-intermediate` | Save raw Pandoc output as `.raw.tex` |
 | `--document-class` | LaTeX document class (default: `article`) |

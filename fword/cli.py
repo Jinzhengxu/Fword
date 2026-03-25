@@ -5,10 +5,12 @@ from rich.console import Console
 from rich.panel import Panel
 
 from . import __version__
-from .config import ConvertConfig
+from .config import PROVIDERS, ConvertConfig
 from .converter import convert, convert_back, convert_raw
 
 console = Console()
+
+PROVIDER_NAMES = list(PROVIDERS.keys())
 
 
 @click.group()
@@ -19,6 +21,8 @@ def main():
     Because Word should die. Convert your .docx files to clean,
     compilable LaTeX with AI-powered refinement — and convert back
     when you need to deliver in Word format.
+
+    Supported AI providers: anthropic, openai, qwen, kimi, minimax, deepseek, zhipu.
     """
     pass
 
@@ -27,11 +31,14 @@ def main():
 @click.argument("input_file", type=click.Path(exists=True))
 @click.option("-o", "--output", type=click.Path(), default=None, help="Output .tex file path.")
 @click.option(
-    "--model",
-    default="claude-sonnet-4-20250514",
-    help="AI model to use for refinement.",
+    "-p", "--provider",
+    type=click.Choice(PROVIDER_NAMES, case_sensitive=False),
+    default="anthropic",
+    help="AI provider.",
 )
-@click.option("--api-key", default=None, help="Anthropic API key (or set ANTHROPIC_API_KEY).")
+@click.option("--model", default=None, help="AI model (default: provider's default).")
+@click.option("--api-key", default=None, help="API key (or set provider's env var).")
+@click.option("--base-url", default=None, help="Custom API base URL (overrides provider preset).")
 @click.option(
     "--raw",
     is_flag=True,
@@ -49,30 +56,33 @@ def main():
     default="article",
     help="LaTeX document class.",
 )
-def convert_cmd(input_file, output, model, api_key, raw, keep_intermediate, document_class):
+def convert_cmd(input_file, output, provider, model, api_key, base_url, raw, keep_intermediate, document_class):
     """Convert a Word document to LaTeX.
-
-    A .fword/ workspace is created to store the original document as a
-    style reference for back-conversion.
 
     Examples:
 
         fword convert paper.docx
 
-        fword convert paper.docx -o output.tex
+        fword convert paper.docx -p qwen
+
+        fword convert paper.docx -p kimi --model moonshot-v1-32k
 
         fword convert paper.docx --raw  (no AI, pandoc only)
     """
+    provider_info = PROVIDERS.get(provider, {})
     console.print(
         Panel(
-            f"[bold]Fword v{__version__}[/bold] — Word ↔ LaTeX converter",
+            f"[bold]Fword v{__version__}[/bold] — Word ↔ LaTeX converter\n"
+            f"[dim]Provider: {provider} | Model: {model or provider_info.get('default_model', '?')}[/dim]",
             subtitle="github.com/Jinzhengxu/Fword",
         )
     )
 
     config = ConvertConfig(
+        ai_provider=provider,
         ai_model=model,
         ai_api_key=api_key,
+        ai_base_url=base_url,
         keep_intermediate=keep_intermediate,
         document_class=document_class,
     )

@@ -1,9 +1,12 @@
-"""Stage 2: AI-powered refinement of raw LaTeX output."""
+"""Stage 2: AI-powered refinement of raw LaTeX output.
+
+Supports multiple LLM providers:
+  - Anthropic (Claude) — native SDK
+  - OpenAI, Qwen/Bailian, Kimi, MiniMax, DeepSeek, Zhipu — via OpenAI-compatible API
+"""
 
 import os
 import textwrap
-
-import anthropic
 
 from .config import ConvertConfig
 
@@ -78,6 +81,38 @@ def _chunk_latex(latex: str, chunk_size: int) -> list[str]:
     return chunks
 
 
+def _call_anthropic(api_key: str, model: str, system: str, prompt: str) -> str:
+    """Call Anthropic's native API."""
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=api_key)
+    message = client.messages.create(
+        model=model,
+        max_tokens=8192,
+        system=system,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return message.content[0].text
+
+
+def _call_openai_compatible(
+    api_key: str, base_url: str, model: str, system: str, prompt: str
+) -> str:
+    """Call any OpenAI-compatible API (OpenAI, Qwen, Kimi, MiniMax, DeepSeek, Zhipu, etc.)."""
+    from openai import OpenAI
+
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    response = client.chat.completions.create(
+        model=model,
+        max_tokens=8192,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+    )
+    return response.choices[0].message.content
+
+
 def refine_latex(
     raw_latex: str,
     metadata: dict,
@@ -86,23 +121,20 @@ def refine_latex(
 ) -> str:
     """Use AI to refine the raw pandoc LaTeX into clean output.
 
-    Args:
-        raw_latex: Raw LaTeX from pandoc.
-        metadata: Document metadata dict.
-        config: Conversion configuration.
-        on_progress: Optional callback(chunk_index, total_chunks) for progress.
-
-    Returns:
-        Refined LaTeX string.
+    Supports multiple providers: anthropic, openai, qwen, kimi, minimax, deepseek, zhipu.
     """
-    api_key = config.ai_api_key or os.environ.get("ANTHROPIC_API_KEY")
+    provider_cfg = config.get_provider_config()
+    env_key = provider_cfg["env_key"]
+    model = provider_cfg["default_model"]
+    base_url = provider_cfg["base_url"]
+
+    api_key = config.ai_api_key or os.environ.get(env_key)
     if not api_key:
         raise ValueError(
-            "No API key found. Set ANTHROPIC_API_KEY environment variable "
-            "or pass ai_api_key in config."
+            f"No API key found. Set {env_key} environment variable "
+            f"or pass ai_api_key in config. (provider: {config.ai_provider})"
         )
 
-    client = anthropic.Anthropic(api_key=api_key)
     chunks = _chunk_latex(raw_latex, config.chunk_size)
     refined_parts = []
 
@@ -112,16 +144,14 @@ def refine_latex(
 
         prompt = _build_refine_prompt(chunk, metadata, chunk_index=i)
 
-        message = client.messages.create(
-            model=config.ai_model,
-            max_tokens=8192,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        refined_parts.append(message.content[0].text)
+        if config.ai_provider == "anthropic":
+            text = _call_anthropic(api_key, model, SYSTEM_PROMPT, prompt)
+        else:
+            text = _call_openai_compatible(api_key, base_url, model, SYSTEM_PROMPT, prompt)
+
+        refined_parts.append(text)
 
     if len(refined_parts) == 1:
         return refined_parts[0]
 
-    # For multi-chunk: first chunk has preamble, rest are body only
     return "\n\n".join(refined_parts)

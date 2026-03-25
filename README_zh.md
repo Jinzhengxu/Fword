@@ -6,10 +6,24 @@
 
 Word 文档对 AI 极不友好。Fword 提供双向转换能力：
 
-- **Word → LaTeX**：Pandoc 初步转换 + Claude AI 智能修正，输出干净可编译的 LaTeX
+- **Word → LaTeX**：Pandoc 初步转换 + AI 智能修正，输出干净可编译的 LaTeX
 - **LaTeX → Word**：编辑完成后转回 Word，自动恢复原始文档的样式和格式
 
 在 LaTeX 环境中用 AI 高效编辑，交付时无缝转回 Word。
+
+## 支持的 AI 厂商
+
+| 厂商 | 环境变量 | 默认模型 |
+|------|---------|---------|
+| Anthropic (Claude) | `ANTHROPIC_API_KEY` | `claude-sonnet-4-20250514` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4o` |
+| 通义千问 (阿里百炼) | `DASHSCOPE_API_KEY` | `qwen-plus` |
+| Kimi (月之暗面) | `MOONSHOT_API_KEY` | `moonshot-v1-8k` |
+| MiniMax | `MINIMAX_API_KEY` | `MiniMax-Text-01` |
+| DeepSeek (深度求索) | `DEEPSEEK_API_KEY` | `deepseek-chat` |
+| 智谱 (GLM) | `ZHIPU_API_KEY` | `glm-4-plus` |
+
+也支持任何 OpenAI 兼容 API，通过 `--base-url` 指定。
 
 ## 安装
 
@@ -28,18 +42,27 @@ pip install -e .
 ### Word → LaTeX
 
 ```bash
-# AI 智能转换（需要 Anthropic API key）
+# 默认使用 Anthropic Claude
 export ANTHROPIC_API_KEY="your-key"
 fword convert paper.docx
 
-# 指定输出路径
-fword convert paper.docx -o output.tex
+# 使用通义千问
+export DASHSCOPE_API_KEY="your-key"
+fword convert paper.docx -p qwen
+
+# 使用 Kimi 并指定模型
+export MOONSHOT_API_KEY="your-key"
+fword convert paper.docx -p kimi --model moonshot-v1-32k
+
+# 使用 DeepSeek
+export DEEPSEEK_API_KEY="your-key"
+fword convert paper.docx -p deepseek
+
+# 任何 OpenAI 兼容 API
+fword convert paper.docx -p openai --base-url http://localhost:8080/v1 --api-key your-key
 
 # 仅 Pandoc 转换（不需要 API key）
 fword convert paper.docx --raw
-
-# 保留 Pandoc 中间输出用于对比
-fword convert paper.docx --keep-intermediate
 ```
 
 ### LaTeX → Word（回转）
@@ -68,8 +91,8 @@ streamlit run web/app.py
 from fword.converter import convert, convert_back
 from fword.config import ConvertConfig
 
-# Word → LaTeX
-config = ConvertConfig(ai_api_key="your-key")
+# Word → LaTeX（使用通义千问）
+config = ConvertConfig(ai_provider="qwen", ai_api_key="your-key")
 latex = convert("paper.docx", "paper.tex", config)
 
 # 用 AI 或手动编辑 LaTeX...
@@ -83,11 +106,11 @@ convert_back("paper.tex", "paper.docx")
 ```
 Word → LaTeX（AI 编辑）→ Word（交付）
 
-.docx ──→ [Pandoc] ──→ raw LaTeX ──→ [Claude AI] ──→ clean .tex
-                                                          │
-                                                      (AI 编辑)
-                                                          │
-.docx ←── [Pandoc + 参考文档] ←──────────────────── edited .tex
+.docx ──→ [Pandoc] ──→ raw LaTeX ──→ [AI] ──→ clean .tex
+                                                    │
+                                                (AI 编辑)
+                                                    │
+.docx ←── [Pandoc + 参考文档] ←──────────────── edited .tex
 ```
 
 ### 往返工作流
@@ -110,8 +133,10 @@ Word → LaTeX（AI 编辑）→ Word（交付）
 | 参数 | 说明 |
 |------|------|
 | `-o, --output` | 输出 .tex 文件路径 |
-| `--model` | AI 模型（默认：`claude-sonnet-4-20250514`） |
-| `--api-key` | Anthropic API key（或设置环境变量 `ANTHROPIC_API_KEY`） |
+| `-p, --provider` | AI 厂商：anthropic, openai, qwen, kimi, minimax, deepseek, zhipu |
+| `--model` | AI 模型（默认使用厂商默认模型） |
+| `--api-key` | API key（或设置对应厂商的环境变量） |
+| `--base-url` | 自定义 API 地址（支持任何 OpenAI 兼容 API） |
 | `--raw` | 仅 Pandoc 转换，跳过 AI 修正 |
 | `--keep-intermediate` | 保存 Pandoc 原始输出为 `.raw.tex` |
 | `--document-class` | LaTeX 文档类（默认：`article`） |

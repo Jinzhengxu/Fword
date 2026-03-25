@@ -13,9 +13,30 @@ from fword.workspace import create_workspace, get_workspace, load_manifest
 
 def test_config_defaults():
     config = ConvertConfig()
-    assert config.ai_model == "claude-sonnet-4-20250514"
+    assert config.ai_provider == "anthropic"
+    assert config.ai_model is None  # uses provider default
     assert config.chunk_size == 200
     assert config.document_class == "article"
+
+
+def test_provider_config():
+    config = ConvertConfig(ai_provider="qwen")
+    pc = config.get_provider_config()
+    assert "dashscope" in pc["base_url"]
+    assert pc["default_model"] == "qwen-plus"
+    assert pc["env_key"] == "DASHSCOPE_API_KEY"
+
+
+def test_provider_config_with_override():
+    config = ConvertConfig(ai_provider="kimi", ai_model="moonshot-v1-32k")
+    pc = config.get_provider_config()
+    assert pc["default_model"] == "moonshot-v1-32k"
+
+
+def test_provider_config_custom_base_url():
+    config = ConvertConfig(ai_provider="openai", ai_base_url="http://localhost:8080/v1")
+    pc = config.get_provider_config()
+    assert pc["base_url"] == "http://localhost:8080/v1"
 
 
 def test_docx_not_found():
@@ -30,21 +51,30 @@ def test_wrong_file_type(tmp_path):
         docx_to_latex_raw(txt_file)
 
 
-@patch("fword.ai_refiner.anthropic")
-def test_refine_latex_calls_api(mock_anthropic):
+@patch("fword.ai_refiner._call_anthropic")
+def test_refine_latex_anthropic(mock_call):
     from fword.ai_refiner import refine_latex
 
-    mock_client = MagicMock()
-    mock_anthropic.Anthropic.return_value = mock_client
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text="\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}")]
-    mock_client.messages.create.return_value = mock_message
+    mock_call.return_value = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}"
 
-    config = ConvertConfig(ai_api_key="test-key")
+    config = ConvertConfig(ai_api_key="test-key", ai_provider="anthropic")
     result = refine_latex("\\documentclass{article}\nraw content", {}, config)
 
     assert "\\documentclass" in result
-    mock_client.messages.create.assert_called_once()
+    mock_call.assert_called_once()
+
+
+@patch("fword.ai_refiner._call_openai_compatible")
+def test_refine_latex_qwen(mock_call):
+    from fword.ai_refiner import refine_latex
+
+    mock_call.return_value = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}"
+
+    config = ConvertConfig(ai_api_key="test-key", ai_provider="qwen")
+    result = refine_latex("\\documentclass{article}\nraw content", {}, config)
+
+    assert "\\documentclass" in result
+    mock_call.assert_called_once()
 
 
 @patch("fword.pandoc_stage.extract_metadata")
